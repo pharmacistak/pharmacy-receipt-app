@@ -66,7 +66,7 @@ progress{width:100%}
 
 .cl{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:6px}
 .cl .ck{width:24px;height:24px;margin:0;min-height:0}
-.nums2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nums2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .nums2 label{margin-bottom:6px}
 .conf.lo{color:#b45309;font-weight:600}
 input[hidden]{display:none!important}

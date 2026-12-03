@@ -358,6 +358,25 @@
   const SKIP = /\b(report|request|status|details|member|insurance|diagnosis|medication|reason|notes|contact|hotline|email|sehaone|rejected|approved|company|name|page|total|subtotal|date|tel|phone|mobile|invoice|receipt|qty|price|item)\b|الطلب|التأمين|التامين|العميل|التشخيص|الدواء|السبب|مرفوض|موافقه|موافقة|ملاحظات|اتصل|الاجمالي|الإجمالي|المجموع|اجمالي|تاريخ|تليفون|فاتورة|كارت|كارنيه|الصنف|الكميه|الكمية|السعر|صيدلي/i;
   function parseLine(tokens, conf) {
     tokens = tokens.join(' ').replace(/[\u200E\u200F\u202A-\u202E]/g, '').replace(/(\d+[.,]\d{2})(?=\d)/g, '$1 ').split(/\s+/).filter((t) => t && !/^[-–—_.:|]+$/.test(t)); if (!tokens.length) return null;
+    // Nice Deer claim lines: "<name> 3.0/Strip 516.0" (price column = line total). Also reversed "Strip/3.0".
+    let qu = null;
+    for (let i = tokens.length - 1; i >= 0 && !qu; i--) {
+      let m = tokens[i].match(/^(\d+\.\d+)\/([A-Za-z][A-Za-z.]*)$/);
+      if (m) qu = { i, q: parseFloat(m[1]), u: m[2] };
+      else if ((m = tokens[i].match(/^([A-Za-z][A-Za-z.]*)\/(\d+\.\d+)$/))) qu = { i, q: parseFloat(m[2]), u: m[1] };
+    }
+    if (qu && qu.q > 0) {
+      tokens.splice(qu.i, 1);
+      let ti = -1;
+      tokens.forEach((t, k) => { if (NUM.test(t) && /[.,٫]/.test(t)) ti = k; });
+      if (ti < 0) tokens.forEach((t, k) => { if (NUM.test(t)) ti = k; });
+      const nm = tokens.filter((t, k) => k !== ti).join(' ').trim();
+      if (ti >= 0 && nm.length >= 2 && /[A-Za-z\u0621-\u064A]{2}/.test(nm) && !SKIP.test(nm)) {
+        const total = toNum(tokens[ti]);
+        return { n: nm, q: qu.q, u: qu.u, p: total / qu.q, c: conf == null ? 100 : conf, flag: conf != null && conf < 60 };
+      }
+      return null;
+    }
     let nums = [];
     while (tokens.length && (NUM.test(tokens[tokens.length - 1]) || /^(ج\.?م?|egp|le|جنيه)$/i.test(tokens[tokens.length - 1]))) {
       const t = tokens.pop(); if (NUM.test(t)) nums.unshift(toNum(t));
@@ -400,8 +419,8 @@
     rows.forEach((r) => {
       const d = document.createElement('div'); d.className = 'cand';
       d.innerHTML = '<label class="cl"><input type="checkbox" class="ck"' + (r.p !== '' ? ' checked' : '') + '> <span>أضف</span></label>' +
-        '<input type="text" class="cn" value="' + esc(r.n) + '"><div class="nums2"><label>الكمية<input type="number" class="cq" inputmode="numeric" min="0" step="1" value="' + esc(r.q) + '"></label>' +
-        '<label>السعر<input type="number" class="cp" inputmode="decimal" min="0" step="0.01" value="' + esc(r.p) + '"></label></div><div class="s"></div>' +
+        '<input type="text" class="cn" value="' + esc(r.n) + '"><div class="nums2"><label>الكمية<input type="number" class="cq" inputmode="decimal" min="0" step="any" value="' + esc(r.q) + '"></label><label>الوحدة<input type="text" class="cu" value="' + esc(r.u || '') + '"></label>' +
+        '<label>السعر<input type="number" class="cp" inputmode="decimal" min="0" step="any" value="' + esc(r.p) + '"></label></div><div class="s"></div>' +
         '<span class="conf' + (r.flag ? ' lo' : '') + '">' + (r.flag ? 'راجع الكمية والسعر. ' : '') + 'ثقة القراءة ' + r.c + '%</span>';
       const s = d.querySelector('.s'); const inp = d.querySelector('.cn'); const pi = d.querySelector('.cp');
       const refresh = () => {
@@ -422,7 +441,7 @@
       els.forEach((d) => {
         if (!d.querySelector('.ck').checked) return;
         const name = d.querySelector('.cn').value.trim(); if (!name) return;
-        rec.items.push({ n: name, q: Number(d.querySelector('.cq').value) || 1, p: d.querySelector('.cp').value === '' ? '' : Number(d.querySelector('.cp').value) }); n++;
+        rec.items.push({ n: name, u: d.querySelector('.cu').value.trim(), q: Number(d.querySelector('.cq').value) || 1, p: d.querySelector('.cp').value === '' ? '' : Number(d.querySelector('.cp').value) }); n++;
       });
       persistDraft(); toast('اتضاف ' + n + ' صنف. راجعهم في الريسيت.'); show('rec');
     });
@@ -436,7 +455,7 @@
     $('photoBox').hidden = false; $('ocrStatus').textContent = 'بفتح الـ PDF…';
     try {
       const pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
-      const rows = [], allText = []; let chars = 0;
+      const rows = [], allText = []; let chars = 0, prevClaim = null;
       for (let pn = 1; pn <= Math.min(pdf.numPages, 5); pn++) {
         const page = await pdf.getPage(pn);
         if (pn === 1) {
@@ -456,10 +475,13 @@
           const ar = L.it.filter((i) => /[\u0600-\u06FF]/.test(i.s)).length > L.it.length / 2;
           L.it.sort((a, b) => (ar ? b.x - a.x : a.x - b.x));
           allText.push(L.it.map((i) => i.s).join(' '));
-          const r = parseLine(L.it.flatMap((i) => i.s.split(/\s+/)), 100); if (r) rows.push(r);
+          const r = parseLine(L.it.flatMap((i) => i.s.split(/\s+/)), 100);
+          if (r && prevClaim && r.p === '' && !r.u) { prevClaim.n += ' ' + r.n; prevClaim = null; continue; }
+          prevClaim = r && r.u ? r : null;
+          if (r) rows.push(r);
         }
       }
-      const hasAr = rows.some((r) => /[\u0600-\u06FF\uFB50-\uFEFF]/.test(r.n));
+      const hasAr = !rows.some((r) => r.u) && rows.some((r) => /[\u0600-\u06FF\uFB50-\uFEFF]/.test(r.n));
       if (chars > 20 && rows.length && !hasAr) { applyMeta(allText); showCands(rows); $('ocrStatus').textContent = 'اتقرت الأصناف من نص الـ PDF مباشرة (' + rows.length + ' سطر). لو ناقص حاجة اضغط «اقرأ الأصناف» للقراءة من الصورة.'; }
       else if (hasAr) { $('ocrStatus').textContent = 'الـ PDF فيه عربي، هقراه من الصورة عشان يطلع صح…'; $('doOcr').click(); }
       else $('ocrStatus').textContent = 'الـ PDF ده صورة مش نص. اضغط «اقرأ الأصناف».';

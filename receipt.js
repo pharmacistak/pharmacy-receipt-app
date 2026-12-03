@@ -202,6 +202,21 @@
     const PW = 210 * S, PH = 297 * S, M = 6 * S, G = 3 * S;
     const cs = list.map((r) => renderReceipt(r, st));
     const colW = Math.max(...cs.map((c) => c.width));
+    if (st.layout !== 'classic' && colW >= 70 * S && colW <= 95 * S) {
+      // Grid matched to the pharmacy's 4-in-one A4 PDF: 2 columns (right to left), equal side margins and gap,
+      // first row starting 19 mm from the top, row pitch at least 88.2 mm, no outlines.
+      const gapX = Math.floor((PW - 2 * colW) / 3), top = Math.round(19 * S), minRow = Math.round(88.2 * S), padY = Math.round(4 * S);
+      const pgs = []; const mk = () => { const p = document.createElement('canvas'); p.width = PW; p.height = PH; const x = p.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH); pgs.push({ c: p, x }); return pgs[pgs.length - 1]; };
+      let pg = mk(), y = top;
+      for (let i = 0; i < cs.length; i += 2) {
+        const row = cs.slice(i, i + 2);
+        const rh = Math.max(minRow, Math.max(...row.map((c) => c.height)) + padY);
+        if (y + Math.max(...row.map((c) => c.height)) > PH - M && y > top) { pg = mk(); y = top; }
+        row.forEach((c, k) => { pg.x.drawImage(c, k === 0 ? PW - gapX - colW : gapX, y); });
+        y += rh;
+      }
+      return pgs.map((q) => q.c);
+    }
     const cols = Math.max(1, Math.floor((PW - 2 * M + G) / (colW + G)));
     const pages = [];
     const newPage = () => {
