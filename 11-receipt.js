@@ -1,0 +1,173 @@
+/* Receipt renderer (canvas), PDF writer, A4 layout. No dependencies. */
+(function () {
+  const S = 12; // pixels per mm (about 305 dpi)
+  const FONT = '"NotoAr", "Noto Sans Arabic", sans-serif';
+
+  function fmt(n) {
+    n = Number(n) || 0;
+    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function fmtDate(iso) {
+    if (!iso) return '';
+    const p = iso.split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
+  }
+  function totals(r, pct) {
+    const total = r.items.reduce((a, i) => a + (Number(i.q) || 0) * (Number(i.p) || 0), 0);
+    const patient = pct > 0 ? Math.round(total * pct) / 100 : 0;
+    return { total, patient, insurer: total - patient };
+  }
+
+  function wrap(ctx, text, maxW) {
+    const words = String(text).split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const t = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(t).width <= maxW || !cur) cur = t;
+      else { lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+
+  // Draws the receipt; returns the final y (px). ctx may be a throwaway for measuring.
+  function draw(ctx, r, st, Wmm) {
+    const W = Wmm * S, m = 2 * S, R = W - m, L = m, inner = W - 2 * m;
+    const pct = Number(st.pct) || 0;
+    let y = 2.5 * S;
+    ctx.fillStyle = '#000';
+    ctx.textBaseline = 'alphabetic';
+    const font = (mm, w) => { ctx.font = (w || 400) + ' ' + Math.round(mm * S) + 'px ' + FONT; };
+    const lh = (mm) => Math.round(mm * S * 1.45);
+    const center = (text, mm, w) => {
+      font(mm, w); ctx.direction = 'rtl'; ctx.textAlign = 'center';
+      for (const ln of wrap(ctx, text, inner)) { y += lh(mm); ctx.fillText(ln, W / 2, y); }
+    };
+    const right = (text, mm, w) => {
+      font(mm, w); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+      for (const ln of wrap(ctx, text, inner)) { y += lh(mm); ctx.fillText(ln, R, y); }
+    };
+    const pair = (rt, lt, mm, w) => {
+      font(mm, w); y += lh(mm);
+      ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillText(rt, R, y);
+      ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.fillText(lt, L, y);
+    };
+    const dash = () => {
+      y += 1.8 * S; ctx.save(); ctx.setLineDash([S * 0.6, S * 0.5]); ctx.lineWidth = Math.max(2, S * 0.18);
+      ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); ctx.restore(); y += 0.8 * S;
+    };
+
+    center(st.name || 'الصيدلية', 4.0, 700);
+    if (st.sub) center(st.sub, 2.7, 400);
+    dash();
+    if (r.name) right('المريض: ' + r.name, 3.0, 600);
+    if (r.card) right('رقم الكارت: ' + r.card, 3.0, 600);
+    pair('التاريخ', fmtDate(r.date), 3.0, 600);
+    dash();
+    font(2.7, 700); y += lh(2.7);
+    ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillText('الصنف / الكمية × السعر', R, y);
+    ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.fillText('القيمة', L, y);
+    y += 0.6 * S;
+    r.items.forEach((it, idx) => {
+      const q = Number(it.q) || 0, p = Number(it.p) || 0;
+      y += 0.6 * S;
+      font(3.0, 600); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+      for (const ln of wrap(ctx, '\u200F' + (it.n || ''), inner)) { y += lh(3.0); ctx.fillText(ln, R, y); }
+      font(2.9, 400); y += lh(2.9);
+      ctx.direction = 'ltr'; ctx.textAlign = 'right'; ctx.fillText(q + ' × ' + fmt(p), R, y);
+      ctx.textAlign = 'left'; ctx.font = '700 ' + Math.round(2.9 * S) + 'px ' + FONT; ctx.fillText(fmt(q * p), L, y);
+    });
+    dash();
+    const t = totals(r, pct);
+    pair('الإجمالي', fmt(t.total), 4.0, 700);
+    if (pct > 0) {
+      pair('على المريض (' + pct + '%)', fmt(t.patient), 3.0, 600);
+      pair('على الجهة', fmt(t.insurer), 3.0, 600);
+    }
+    dash();
+    if (st.foot) center(st.foot, 2.7, 400);
+    y += 3 * S;
+    return Math.ceil(y);
+  }
+
+  function renderReceipt(r, st) {
+    const Wmm = Number(st.paper) || 45;
+    const probe = document.createElement('canvas');
+    probe.width = Wmm * S; probe.height = 10;
+    const h = draw(probe.getContext('2d'), r, st, Wmm);
+    const c = document.createElement('canvas');
+    c.width = Wmm * S; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    draw(ctx, r, st, Wmm);
+    return c;
+  }
+
+  // A4 pages: receipts flow into columns; returns array of 210x297 mm canvases.
+  function renderA4(list, st) {
+    const PW = 210 * S, PH = 297 * S, M = 6 * S, G = 3 * S;
+    const cs = list.map((r) => renderReceipt(r, st));
+    const colW = Math.max(...cs.map((c) => c.width));
+    const cols = Math.max(1, Math.floor((PW - 2 * M + G) / (colW + G)));
+    const pages = [];
+    const newPage = () => {
+      const p = document.createElement('canvas'); p.width = PW; p.height = PH;
+      const x = p.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH);
+      const o = { c: p, x, used: new Array(cols).fill(M) }; pages.push(o); return o;
+    };
+    let page = newPage();
+    for (const c0 of cs) {
+      let c = c0, h = c.height;
+      const maxH = PH - 2 * M;
+      let scale = 1;
+      if (h > maxH) { scale = maxH / h; h = maxH; }
+      const w = Math.round(c.width * scale);
+      let best = -1;
+      for (let i = 0; i < cols; i++) if (page.used[i] + h <= PH - M && (best < 0 || page.used[i] < page.used[best])) best = i;
+      if (best < 0) { page = newPage(); best = 0; }
+      // RTL: fill columns from the right edge
+      const x0 = PW - M - (best + 1) * colW - best * G + (colW - w);
+      const y0 = page.used[best];
+      page.x.drawImage(c, x0, y0, w, h);
+      page.x.strokeStyle = '#9ca3af'; page.x.lineWidth = 2; page.x.setLineDash([12, 8]);
+      page.x.strokeRect(x0, y0, w, h);
+      page.used[best] = y0 + h + G;
+    }
+    return pages.map((p) => p.c);
+  }
+
+  // ---- minimal PDF writer: one JPEG per page ----
+  function dataUrlToBytes(u) {
+    const b = atob(u.split(',')[1]); const a = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a;
+  }
+  function makePdf(canvases) {
+    const enc = new TextEncoder();
+    const parts = []; const offs = []; let len = 0;
+    const push = (d) => { const b = typeof d === 'string' ? enc.encode(d) : d; parts.push(b); len += b.length; };
+    const obj = (n, d) => { offs[n] = len; push(n + ' 0 obj\n'); push(d); push('\nendobj\n'); };
+    push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    const n = canvases.length;
+    const kids = canvases.map((_, i) => (3 + i * 3) + ' 0 R').join(' ');
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [' + kids + '] /Count ' + n + ' >>');
+    canvases.forEach((c, i) => {
+      const pg = 3 + i * 3, im = pg + 1, ct = pg + 2;
+      const wpt = (c.width / S) * 72 / 25.4, hpt = (c.height / S) * 72 / 25.4;
+      const jpg = dataUrlToBytes(c.toDataURL('image/jpeg', 0.92));
+      obj(pg, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + wpt.toFixed(2) + ' ' + hpt.toFixed(2) + '] /Resources << /XObject << /Im0 ' + im + ' 0 R >> >> /Contents ' + ct + ' 0 R >>');
+      offs[im] = len; push(im + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + c.width + ' /Height ' + c.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n'); push(jpg); push('\nendstream\nendobj\n');
+      const cs = 'q ' + wpt.toFixed(2) + ' 0 0 ' + hpt.toFixed(2) + ' 0 0 cm /Im0 Do Q';
+      obj(ct, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+    });
+    const total = 3 + n * 3;
+    const xref = len;
+    push('xref\n0 ' + total + '\n0000000000 65535 f \n');
+    for (let i = 1; i < total; i++) push(String(offs[i]).padStart(10, '0') + ' 00000 n \n');
+    push('trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+
+  window.Receipt = { S, fmt, fmtDate, totals, renderReceipt, renderA4, makePdf };
+})();

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>ريسيت الروشتة</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><h1>ريسيت الروشتة</h1><span id="offline" class="pill" hidden>بدون نت</span></header>
+
+<main>
+<!-- 1. الروشتة -->
+<section id="v-scan" class="view">
+  <div class="card">
+    <p class="hint">صوّر الروشتة المتسعّرة أو اختار صورة أو PDF، والتطبيق يطلّع الأصناف والكميات والأسعار. القراءة على موبايلك، مفيش حاجة بتتبعت لأي حد.</p>
+    <div class="row2">
+      <label class="btn primary">📷 تصوير روشتة<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
+      <label class="btn">🖼 صورة أو PDF<input id="gal" type="file" accept="image/*,application/pdf,.pdf" hidden></label>
+    </div>
+    <div id="photoBox" hidden>
+      <canvas id="photo"></canvas>
+      <div class="row3">
+        <button class="btn" id="rotL">↺ لف</button>
+        <button class="btn" id="rotR">↻ لف</button>
+        <button class="btn primary" id="doOcr">اقرأ الأصناف</button>
+      </div>
+      <div id="ocrStatus" class="status"></div>
+      <progress id="ocrProg" max="100" value="0" hidden></progress>
+    </div>
+  </div>
+  <div id="cands" class="card" hidden>
+    <h2>الأصناف اللي اتقرت</h2>
+    <p class="hint warn">ده كلام اتقرا آليًا وممكن يكون غلط. راجع الاسم والكمية والسعر قبل ما تضيفهم. مفيش حاجة بتنزل في الريسيت من غير ما تضغط «أضف».</p>
+    <div id="candList"></div>
+  </div>
+  <div class="card"><button class="btn block" id="skipScan">ريسيت من غير صورة ←</button></div>
+</section>
+
+<!-- 2. الريسيت -->
+<section id="v-rec" class="view" hidden>
+  <div class="card">
+    <div class="grid2">
+      <label>اسم المريض<input id="fName" type="text" autocomplete="off"></label>
+      <label>رقم الكارت<input id="fCard" type="text" inputmode="numeric" autocomplete="off"></label>
+      <label>التاريخ<input id="fDate" type="date"></label>
+    </div>
+  </div>
+  <div class="card">
+    <label>ابحث عن صنف وأضفه<input id="q" type="search" placeholder="اكتب اسم الدوا (عربي أو إنجليزي)" autocomplete="off"></label>
+    <div id="qres"></div>
+  </div>
+  <div class="card">
+    <h2>الأصناف <span id="cnt" class="pill"></span></h2>
+    <div id="items"></div>
+    <div class="total"><span>الإجمالي</span><b id="total">0.00</b></div>
+    <div id="shares" class="shares" hidden></div>
+  </div>
+  <div class="card">
+    <div class="row2">
+      <button class="btn primary" id="bPrint">🖨 طباعة</button>
+      <button class="btn" id="bPdf">⬇ PDF</button>
+    </div>
+    <div class="row2">
+      <button class="btn" id="bSave">💾 حفظ في المحفوظة</button>
+      <button class="btn danger" id="bNew">ريسيت جديد</button>
+    </div>
+    <div id="prev" class="prev"></div>
+  </div>
+</section>
+
+<!-- 3. المحفوظة -->
+<section id="v-saved" class="view" hidden>
+  <div class="card">
+    <h2>الريسيتات المحفوظة</h2>
+    <div id="savedList"></div>
+    <div class="row2">
+      <button class="btn primary" id="a4Print">🖨 المحدد على A4</button>
+      <button class="btn" id="a4Pdf">⬇ المحدد PDF A4</button>
+    </div>
+    <p class="hint">علّم على الريسيتات اللي عاوزها، وهتتحط كذا ريسيت على صفحة A4 واحدة.</p>
+    <div id="a4prev" class="prev"></div>
+  </div>
+</section>
+
+<!-- 4. الأصناف -->
+<section id="v-items" class="view" hidden>
+  <div class="card">
+    <h2>قائمة أصناف الصيدلية <span id="pcnt" class="pill"></span></h2>
+    <label>بحث<input id="pq" type="search" autocomplete="off"></label>
+    <div id="plist"></div>
+  </div>
+  <div class="card">
+    <h2>إضافة صنف</h2>
+    <div class="grid2">
+      <label>الاسم<input id="nName" type="text" autocomplete="off"></label>
+      <label>السعر<input id="nPrice" type="number" inputmode="decimal" step="0.01" min="0"></label>
+    </div>
+    <button class="btn block" id="nAdd">أضف للقائمة</button>
+  </div>
+  <div class="card">
+    <h2>استيراد قائمة أسعار</h2>
+    <p class="hint">ملف CSV أو نص: كل سطر «اسم الصنف، السعر». لو الأصناف في Excel اعمل حفظ باسم CSV أو انسخ العمودين والصقهم هنا.</p>
+    <label class="btn block">اختيار ملف CSV أو نص<input id="impFile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden></label>
+    <textarea id="impText" rows="4" placeholder="Augmentin 1g 14 tab, 150&#10;بنادول اكسترا, 38.5"></textarea>
+    <button class="btn block" id="impGo">استيراد من النص</button>
+    <div id="impMsg" class="status"></div>
+    <div class="row2">
+      <button class="btn" id="expCsv">⬇ نسخة احتياطية CSV</button>
+      <button class="btn danger" id="clrPrices">مسح القائمة</button>
+    </div>
+  </div>
+</section>
+
+<!-- 5. إعدادات -->
+<section id="v-set" class="view" hidden>
+  <div class="card">
+    <h2>شكل الريسيت</h2>
+    <label>اسم الصيدلية (أعلى الريسيت)<input id="sName" type="text"></label>
+    <label>سطر تحت الاسم (عنوان أو تليفون، اختياري)<input id="sSub" type="text"></label>
+    <label>سطر في آخر الريسيت<input id="sFoot" type="text"></label>
+    <label>عرض الورق
+      <select id="sPaper"><option value="45">45 مم</option><option value="58">58 مم</option><option value="80">80 مم</option></select>
+    </label>
+    <label>نسبة تحمّل المريض % (اتركها 0 لو مش عاوزها تظهر)<input id="sPct" type="number" inputmode="decimal" min="0" max="100" step="1"></label>
+  </div>
+  <div class="card">
+    <h2>التثبيت على الموبايل</h2>
+    <p class="hint">من قايمة المتصفح (⋮) اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». بعد أول فتح بيشتغل من غير نت.</p>
+    <div id="storeInfo" class="status"></div>
+  </div>
+</section>
+</main>
+
+<nav class="tabs">
+  <button data-v="scan" class="on">📷<span>الروشتة</span></button>
+  <button data-v="rec">🧾<span>الريسيت</span></button>
+  <button data-v="saved">🗂<span>المحفوظة</span></button>
+  <button data-v="items">💊<span>الأصناف</span></button>
+  <button data-v="set">⚙<span>إعدادات</span></button>
+</nav>
+
+<div id="toast" hidden></div>
+<div id="printArea"></div>
+<style id="pageStyle"></style>
+
+<script src="tesseract.min.js"></script>
+<script src="pdf.min.js"></script>
+<script src="receipt.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
