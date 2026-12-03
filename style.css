@@ -32,7 +32,7 @@ progress{width:100%}
 .item{border:1px solid #e5e7eb;border-radius:10px;padding:8px;margin-bottom:8px}
 .item .nm{display:flex;gap:6px}
 .item .nm input{margin:0}
-.item .nums{display:grid;grid-template-columns:70px 1fr auto auto;gap:6px;align-items:center;margin-top:6px}
+.item .nums{display:grid;grid-template-columns:64px 1fr 92px auto auto;gap:6px;align-items:center;margin-top:6px}
 .item .nums input{margin:0;text-align:center}
 .item .lt{font-weight:700;min-width:64px;text-align:left;direction:ltr}
 .x{border:0;background:#fee2e2;color:#b91c1c;border-radius:8px;min-width:40px;min-height:40px;font-size:18px}

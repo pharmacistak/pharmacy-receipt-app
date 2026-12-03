@@ -10,7 +10,7 @@
   let tt;
   function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 3200); }
 
-  let settings = Object.assign({ name: 'صيدلية د. سامح رأفت عبد الوهاب', sub: '', foot: 'مع تمنياتنا بالشفاء العاجل', paper: 45, pct: 0, showItems: false }, load(K.set, {}));
+  let settings = Object.assign({ name: 'صيدلية د. سامح رأفت عبد الوهاب', sub: '', foot: 'مع تمنياتنا بالشفاء العاجل', paper: 80, pct: 0, showItems: false, layout: 'claim', claimName: 'صيدلية د. سامح رأفت' }, load(K.set, {}));
   let prices = load(K.pr, []); // [{n,p}]
   let saved = load(K.sv, []);
   let rec = load(K.dr, null) || newRec();
@@ -82,10 +82,11 @@
       d.innerHTML = '<div class="nm"><input type="text" value="' + esc(it.n) + '" data-f="n" aria-label="اسم الصنف"><button class="x" data-del aria-label="حذف">×</button></div>' +
         '<div class="nums"><input type="number" inputmode="numeric" min="0" step="1" value="' + esc(it.q) + '" data-f="q" aria-label="الكمية">' +
         '<input type="number" inputmode="decimal" min="0" step="0.01" value="' + esc(it.p) + '" data-f="p" placeholder="السعر" aria-label="السعر">' +
+        '<input type="text" value="' + esc(it.u || '') + '" data-f="u" placeholder="الوحدة (Strip)" aria-label="الوحدة" style="max-width:90px">' +
         '<span class="lt">' + R.fmt((Number(it.q) || 0) * (Number(it.p) || 0)) + '</span>' +
         (inList || !it.n || !Number(it.p) ? '<span></span>' : '<button class="btn sm" data-keep title="حفظ في قائمة الأصناف">💾</button>') + '</div>';
       d.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', () => {
-        const f = inp.dataset.f; it[f] = f === 'n' ? inp.value : inp.value === '' ? '' : Number(inp.value);
+        const f = inp.dataset.f; it[f] = (f === 'n' || f === 'u') ? inp.value : inp.value === '' ? '' : Number(inp.value);
         persistDraft(); updateTotals(); d.querySelector('.lt').textContent = R.fmt((Number(it.q) || 0) * (Number(it.p) || 0));
       }));
       d.querySelector('[data-del]').addEventListener('click', () => { rec.items.splice(i, 1); persistDraft(); renderItems(); });
@@ -190,6 +191,9 @@
     rec.ins[k] = e.target.value === '' ? '' : Number(e.target.value); persistDraft(); updateTotals();
   }));
   $('iOn').addEventListener('change', (e) => { rec.ins.on = e.target.checked; persistDraft(); updateTotals(); });
+  $('sLayout').value = settings.layout; $('sClaimName').value = settings.claimName;
+  $('sLayout').addEventListener('change', (e) => { settings.layout = e.target.value; store(K.set, settings); });
+  $('sClaimName').addEventListener('input', (e) => { settings.claimName = e.target.value; store(K.set, settings); });
   $('sShowItems').checked = !!settings.showItems;
   $('sShowItems').addEventListener('change', (e) => { settings.showItems = e.target.checked; store(K.set, settings); });
   function validate() {
@@ -202,7 +206,7 @@
     if (rec.items.some((i) => !i.n || !(Number(i.q) > 0) || i.p === '' || !isFinite(Number(i.p)))) { toast('في صنف ناقص اسم أو كمية أو سعر'); return false; }
     return true;
   }
-  const stObj = () => ({ name: settings.name, sub: settings.sub, foot: settings.foot, paper: settings.paper, pct: settings.pct, showItems: settings.showItems });
+  const stObj = () => ({ name: settings.name, sub: settings.sub, foot: settings.foot, paper: settings.paper, pct: settings.pct, showItems: settings.showItems, layout: settings.layout, claimName: settings.claimName });
   async function fontsReady() { try { await document.fonts.load('400 20px "NotoAr"'); await document.fonts.load('700 20px "NotoAr"'); await document.fonts.load('600 20px "NotoAr"'); } catch (e) { /* ignore */ } }
   function printCanvases(cs, wmm, hmm) {
     const area = $('printArea'); area.innerHTML = '';

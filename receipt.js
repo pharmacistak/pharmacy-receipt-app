@@ -46,8 +46,66 @@
     return lines.length ? lines : [''];
   }
 
+
+  // "Claim invoice" layout (Nice Deer style): name/date/card lines, 3-column table, boxed total.
+  function drawClaim(ctx, r, st, Wmm) {
+    const W = Wmm * S, m = Math.round(W * 0.05), R = W - m, L = m, inner = W - 2 * m;
+    const pad = 0.3 * S;
+    let y = 4 * S;
+    ctx.fillStyle = '#000'; ctx.textBaseline = 'alphabetic';
+    const font = (mm, w) => { ctx.font = (w || 400) + ' ' + Math.round(mm * S) + 'px ' + FONT; };
+    const lh = (mm) => Math.round(mm * S * 1.4);
+    const AR = /[\u0600-\u06FF]/;
+    const putText = (text, mm, w, align, x, maxW) => {
+      font(mm, w); ctx.textAlign = align;
+      ctx.direction = AR.test(text) ? 'rtl' : 'ltr';
+      const lines = wrap(ctx, text, maxW);
+      lines.forEach((ln, i) => ctx.fillText(ln, x, y + lh(mm) * (i + 1)));
+      return lines.length * lh(mm);
+    };
+    const solid = () => { ctx.save(); ctx.lineWidth = Math.max(2, S * 0.26); ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); ctx.restore(); };
+    const dashL = () => { y += 0.8 * S; ctx.save(); ctx.setLineDash([S * 0.8, S * 0.6]); ctx.lineWidth = Math.max(2, S * 0.26); ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); ctx.restore(); y += 0.8 * S; };
+    y += putText(st.claimName || 'صيدلية', 4.5, 700, 'center', W / 2, inner); y += 0.5 * S;
+    y += putText('فاتورة مطالبة تأمين طبي', 2.9, 400, 'center', W / 2, inner); y += 0.5 * S;
+    dashL();
+    y += 0.5 * S;
+    y += putText('الاسم: ' + (r.name || ''), 2.65, 400, 'right', R, inner) + 0.5 * S;
+    y += putText('التاريخ: ' + fmtDate(r.date), 2.65, 400, 'right', R, inner) + 0.5 * S;
+    y += putText('رقم الكارنيه: ' + (r.card || ''), 2.65, 400, 'right', R, inner) + 0.5 * S;
+    dashL();
+    const wI = inner * 0.48, wQ = inner * 0.22, wP = inner * 0.30;
+    const xI = R, xQ = R - wI - wQ / 2, xP = L + wP / 2;
+    y += 0.5 * S;
+    y += 0.5 * S;
+    putText('الصنف', 2.4, 700, 'center', R - wI / 2, wI);
+    putText('العدد', 2.4, 700, 'center', xQ, wQ);
+    y += putText('سعر الجمهور', 2.4, 700, 'center', xP, wP);
+    y += 0.5 * S; solid();
+    const one = (n) => (Number(n) || 0).toFixed(1);
+    r.items.forEach((it) => {
+      const q = Number(it.q) || 0, p = Number(it.p) || 0;
+      y += 0.8 * S;
+      const qty = one(q) + (it.u ? '/' + it.u : '');
+      const h1 = putText(it.n || '', 2.65, 400, 'right', xI - pad, wI - 2 * pad);
+      putText(qty, 2.65, 400, 'center', xQ, wQ);
+      putText(one(q * p), 2.65, 400, 'center', xP, wP);
+      y += h1 + 0.8 * S;
+    });
+    dashL();
+    y += 0.9 * S; solid();
+    const t = totals(r, 0);
+    y += 0.9 * S;
+    putText('المجموع:', 3.4, 700, 'right', R, inner);
+    y += putText(fmt(t.total), 3.4, 700, 'left', L, inner);
+    y += 0.9 * S; solid();
+    y += 3 * S; dashL();
+    y += 2 * S;
+    return Math.ceil(y);
+  }
+
   // Draws the receipt; returns the final y (px). ctx may be a throwaway for measuring.
   function draw(ctx, r, st, Wmm) {
+    if (!(r.ins && r.ins.on) && st.layout !== 'classic') return drawClaim(ctx, r, st, Wmm);
     const W = Wmm * S, m = 2 * S, R = W - m, L = m, inner = W - 2 * m;
     const pct = Number(st.pct) || 0;
     let y = 2.5 * S;
