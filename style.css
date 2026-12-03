@@ -70,3 +70,4 @@ progress{width:100%}
 .nums2 label{margin-bottom:6px}
 .conf.lo{color:#b45309;font-weight:600}
 input[hidden]{display:none!important}
+.chk{display:flex;gap:8px;align-items:center;margin:10px 0}.chk input{width:auto}

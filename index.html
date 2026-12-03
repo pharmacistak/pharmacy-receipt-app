@@ -59,6 +59,14 @@
     <div id="items"></div>
     <div class="total"><span>الإجمالي</span><b id="total">0.00</b></div>
     <div id="shares" class="shares" hidden></div>
+    <label class="chk"><input type="checkbox" id="iOn"> ريسيت تأمين (Co-Payment / Gross / Discount / Net)</label>
+    <div id="insBox" hidden>
+      <label>عدد الأصناف (فاضي = عدد الأصناف المكتوبة)<input id="iCount" type="number" inputmode="numeric" min="0" step="1"></label>
+      <label>Co-Payment<input id="iCopay" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label>Gross Amount (فاضي = مجموع الأصناف)<input id="iGross" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label>Discount Amount<input id="iDisc" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <div class="total"><span>Net Amount</span><b id="iNet">0.00</b></div>
+    </div>
   </div>
   <div class="card">
     <div class="row2">
@@ -126,6 +134,7 @@
     <label>عرض الورق
       <select id="sPaper"><option value="45">45 مم</option><option value="58">58 مم</option><option value="80">80 مم</option></select>
     </label>
+    <label class="chk"><input type="checkbox" id="sShowItems"> في ريسيت التأمين: اعرض أسماء الأصناف فوق الإجماليات</label>
     <label>نسبة تحمّل المريض % (اتركها 0 لو مش عاوزها تظهر)<input id="sPct" type="number" inputmode="decimal" min="0" max="100" step="1"></label>
   </div>
   <div class="card">

@@ -10,11 +10,11 @@
   let tt;
   function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 3200); }
 
-  let settings = Object.assign({ name: 'صيدلية د. سامح رأفت عبد الوهاب', sub: '', foot: 'مع تمنياتنا بالشفاء العاجل', paper: 45, pct: 0 }, load(K.set, {}));
+  let settings = Object.assign({ name: 'صيدلية د. سامح رأفت عبد الوهاب', sub: '', foot: 'مع تمنياتنا بالشفاء العاجل', paper: 45, pct: 0, showItems: false }, load(K.set, {}));
   let prices = load(K.pr, []); // [{n,p}]
   let saved = load(K.sv, []);
   let rec = load(K.dr, null) || newRec();
-  function newRec() { return { id: null, name: '', card: '', date: today(), items: [] }; }
+  function newRec() { return { id: null, name: '', card: '', date: today(), items: [], ins: { on: false, count: '', copay: '', gross: '', disc: '' } }; }
 
   // ---------- Arabic-aware text normalisation and matching ----------
   function norm(s) {
@@ -68,6 +68,8 @@
   // ---------- Receipt editor ----------
   function persistDraft() { store(K.dr, rec); }
   function renderRec() {
+    if (!rec.ins) rec.ins = { on: false, count: '', copay: '', gross: '', disc: '' };
+    $('iOn').checked = !!rec.ins.on; $('iCount').value = rec.ins.count; $('iCopay').value = rec.ins.copay; $('iGross').value = rec.ins.gross; $('iDisc').value = rec.ins.disc;
     $('fName').value = rec.name; $('fCard').value = rec.card; $('fDate').value = rec.date;
     renderItems();
   }
@@ -95,6 +97,10 @@
     updateTotals();
   }
   function updateTotals() {
+    if (rec.ins) {
+      $('insBox').hidden = !rec.ins.on;
+      const t = R.totals(rec, 0); $('iNet').textContent = R.fmt(t.insurer);
+    }
     const t = R.totals(rec, Number(settings.pct) || 0);
     $('total').textContent = R.fmt(t.total);
     const s = $('shares');
@@ -180,12 +186,23 @@
   });
 
   // ---------- Output: print / PDF ----------
+  [['iCount', 'count'], ['iCopay', 'copay'], ['iGross', 'gross'], ['iDisc', 'disc']].forEach(([id, k]) => $(id).addEventListener('input', (e) => {
+    rec.ins[k] = e.target.value === '' ? '' : Number(e.target.value); persistDraft(); updateTotals();
+  }));
+  $('iOn').addEventListener('change', (e) => { rec.ins.on = e.target.checked; persistDraft(); updateTotals(); });
+  $('sShowItems').checked = !!settings.showItems;
+  $('sShowItems').addEventListener('change', (e) => { settings.showItems = e.target.checked; store(K.set, settings); });
   function validate() {
+    if (rec.ins && rec.ins.on) {
+      const g = R.totals(rec, 0).total;
+      if (!(g > 0)) { toast('اكتب Gross Amount أو أضف أصناف بأسعارها'); return false; }
+      if (!settings.showItems) return true;
+    }
     if (!rec.items.length) { toast('الريسيت فاضي'); return false; }
     if (rec.items.some((i) => !i.n || !(Number(i.q) > 0) || i.p === '' || !isFinite(Number(i.p)))) { toast('في صنف ناقص اسم أو كمية أو سعر'); return false; }
     return true;
   }
-  const stObj = () => ({ name: settings.name, sub: settings.sub, foot: settings.foot, paper: settings.paper, pct: settings.pct });
+  const stObj = () => ({ name: settings.name, sub: settings.sub, foot: settings.foot, paper: settings.paper, pct: settings.pct, showItems: settings.showItems });
   async function fontsReady() { try { await document.fonts.load('400 20px "NotoAr"'); await document.fonts.load('700 20px "NotoAr"'); await document.fonts.load('600 20px "NotoAr"'); } catch (e) { /* ignore */ } }
   function printCanvases(cs, wmm, hmm) {
     const area = $('printArea'); area.innerHTML = '';

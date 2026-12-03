@@ -12,7 +12,22 @@
     const p = iso.split('-');
     return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
   }
+  function insVals(r) {
+    const n = (v) => (v === '' || v == null || !isFinite(Number(v)) ? 0 : Number(v));
+    const sum = r.items.reduce((a, i) => a + (Number(i.q) || 0) * (Number(i.p) || 0), 0);
+    const i = r.ins || {};
+    const gross = i.gross === '' || i.gross == null ? Math.round(sum * 100) / 100 : n(i.gross);
+    const copay = n(i.copay), disc = n(i.disc);
+    const count = i.count === '' || i.count == null ? r.items.length : n(i.count);
+    const net = Math.round((gross - copay - disc) * 100) / 100;
+    return { gross, copay, disc, net, count };
+  }
+  function fmt1(n) { const t = String(Math.round(n * 100) / 100); return t.indexOf('.') < 0 ? t + '.0' : t; }
   function totals(r, pct) {
+    if (r.ins && r.ins.on) {
+      const i = insVals(r);
+      return { total: i.gross, patient: i.copay, insurer: i.net };
+    }
     const total = r.items.reduce((a, i) => a + (Number(i.q) || 0) * (Number(i.p) || 0), 0);
     const patient = pct > 0 ? Math.round(total * pct) / 100 : 0;
     return { total, patient, insurer: total - patient };
@@ -61,15 +76,16 @@
     center(st.name || 'الصيدلية', 4.0, 700);
     if (st.sub) center(st.sub, 2.7, 400);
     dash();
-    if (r.name) right('المريض: ' + r.name, 3.0, 600);
-    if (r.card) right('رقم الكارت: ' + r.card, 3.0, 600);
+    const ins = r.ins && r.ins.on;
+    if (!ins && r.name) right('المريض: ' + r.name, 3.0, 600);
+    if (!ins && r.card) right('رقم الكارت: ' + r.card, 3.0, 600);
     pair('التاريخ', fmtDate(r.date), 3.0, 600);
     dash();
     font(2.7, 700); y += lh(2.7);
     ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillText('الصنف / الكمية × السعر', R, y);
     ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.fillText('القيمة', L, y);
     y += 0.6 * S;
-    r.items.forEach((it, idx) => {
+    (ins && !st.showItems ? [] : r.items).forEach((it, idx) => {
       const q = Number(it.q) || 0, p = Number(it.p) || 0;
       y += 0.6 * S;
       font(3.0, 600); ctx.direction = 'rtl'; ctx.textAlign = 'right';
@@ -78,12 +94,31 @@
       ctx.direction = 'ltr'; ctx.textAlign = 'right'; ctx.fillText(q + ' × ' + fmt(p), R, y);
       ctx.textAlign = 'left'; ctx.font = '700 ' + Math.round(2.9 * S) + 'px ' + FONT; ctx.fillText(fmt(q * p), L, y);
     });
+    const insRow = (label, q, v) => {
+      y += 0.6 * S;
+      font(2.9, 700); y += lh(2.9); ctx.direction = 'ltr'; ctx.textAlign = 'right'; ctx.fillText(label, R, y);
+      if (v != null) {
+        font(2.9, 400); y += lh(2.9); ctx.direction = 'ltr'; ctx.textAlign = 'right'; ctx.fillText(q + ' × ' + fmt(v), R, y);
+        ctx.textAlign = 'left'; ctx.font = '700 ' + Math.round(2.9 * S) + 'px ' + FONT; ctx.fillText(fmt(v), L, y);
+      }
+    };
+    if (ins) {
+      const v = insVals(r);
+      if (st.showItems && r.items.length) y += 0.4 * S;
+      insRow('No. Of Items ' + v.count + ' Co-Payment', 1, v.copay);
+      insRow('Gross Amount ' + fmt1(v.gross), 1, null);
+      insRow('Discount Amount', 1, v.disc);
+      insRow('Net Amount', 1, v.net);
+      dash();
+      pair('الاجمالي', fmt(v.gross), 4.0, 700);
+    } else {
     dash();
     const t = totals(r, pct);
     pair('الإجمالي', fmt(t.total), 4.0, 700);
     if (pct > 0) {
       pair('على المريض (' + pct + '%)', fmt(t.patient), 3.0, 600);
       pair('على الجهة', fmt(t.insurer), 3.0, 600);
+    }
     }
     dash();
     if (st.foot) center(st.foot, 2.7, 400);
